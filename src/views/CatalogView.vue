@@ -1,29 +1,31 @@
 <script setup>
 import { onMounted, ref, computed, watch } from "vue";
-import axios from "axios";
-import VProduct from "@/components/VProduct.vue";
-import SearchInput from "@/components/SearchInput.vue";
-import SortSelect from "@/components/SortSelect.vue";
-import ProductSkeletonLoader from "@/components/ProductSkeletonLoader.vue";
+import VProduct from "@/components/cards/VProduct.vue";
+import SearchInput from "@/components/form/SearchInput.vue";
+import SortSelect from "@/components/form/SortSelect.vue";
+import ProductSkeletonLoader from "@/components/skeletons/ProductSkeletonLoader.vue";
+import { itemsApi } from "@/api/items";
+import { useFavoritesStore } from "@/stores/favorites";
+import { useCartStore } from "@/stores/cart";
 
-const items = ref([]);
 const showSkeletonLoader = ref(true);
-
+const items = ref([]);
+const favoritesStore = useFavoritesStore();
+const cartStore = useCartStore();
 const fetchItems = async () => {
   try {
-    const { data } = await axios.get(
-      "https://fea4da9c8d12683d.mokky.dev/items"
-    );
+    const data = await itemsApi.getAll();
+
+    // Сразу синхронизируем статусы isFavorite и isAdded со сторами Pinia
     items.value = data.map((obj) => ({
       ...obj,
-      isFavorite: false,
-      isAdded: false,
+      isFavorite: favoritesStore.isFavorite(obj.id),
+      isAdded: cartStore.items.some((item) => item.productId === obj.id),
     }));
   } catch (e) {
-    console.log(e);
+    console.error("Ошибка загрузки товаров:", e.message);
   }
 };
-
 onMounted(async () => {
   await fetchItems();
   showSkeletonLoader.value = false;
@@ -46,11 +48,12 @@ watch(sortBy, (newValue) => {
 
 const filteredProducts = computed(() => {
   let result = [...items.value];
+  console.log(searchQuery.value);
 
   if (searchQuery.value.trim() !== "") {
     const query = searchQuery.value.toLowerCase();
     result = result.filter((product) =>
-      product.title.toLowerCase().includes(query)
+      product.title.toLowerCase().includes(query),
     );
   }
 
@@ -60,15 +63,15 @@ const filteredProducts = computed(() => {
     result.sort((a, b) => b.price - a.price);
   } else if (sortBy.value === "name-asc") {
     result.sort((a, b) =>
-      a.title.toLowerCase().localeCompare(b.title, ["ru", "en"], {
+      a.title.localeCompare(b.title, ["ru", "en"], {
         sensitivity: "base",
-      })
+      }),
     );
   } else if (sortBy.value === "name-desc") {
     result.sort((a, b) =>
-      b.title.toLowerCase().localeCompare(a.title, ["ru", "en"], {
+      b.title.localeCompare(a.title, ["ru", "en"], {
         sensitivity: "base",
-      })
+      }),
     );
   }
 
